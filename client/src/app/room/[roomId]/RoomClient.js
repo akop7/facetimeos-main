@@ -1086,9 +1086,7 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
   };
 
   return (
-    <div className="room-shell relative h-[100dvh] w-full overflow-hidden text-[var(--on-surface)]">
-      <Orbit socket={connected ? signalingRef.current?.socket : null} host={isHost}
-        stream={localStream} audible={isAudioEnabled} roomId={roomId} />
+    <div data-panel={panel || undefined} className="room-shell relative h-[100dvh] w-full overflow-hidden text-[var(--on-surface)]">
       <VideoGrid
         localStream={localStream}
         remoteStreams={remoteStreams}
@@ -1104,7 +1102,7 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
         onTogglePin={togglePin}
       />
 
-      <SpatialOverlay>
+      <SpatialOverlay className="meeting-widgets">
         {(size) =>
           windows.map((win) => (
             <SpatialWindow
@@ -1207,6 +1205,9 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
       </div>
 
       <ParticipantList
+        orbit={<Orbit socket={connected ? signalingRef.current?.socket : null} host={isHost}
+          stream={localStream} audible={isAudioEnabled} roomId={roomId} peers={peersForUi}
+          notify={notify} visible={panel === 'participants'} />}
         isOpen={panel === 'participants'}
         onClose={() => setPanel(null)}
         peers={peersForUi}
@@ -1252,6 +1253,7 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
       <ReactionsOverlay reactions={reactions} />
 
       <CallControls
+        panel={panel}
         isMuted={!isAudioEnabled}
         isCameraOff={!isVideoEnabled}
         isScreenSharing={isScreenSharing}

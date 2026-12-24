@@ -1,33 +1,7 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import VideoTile from './VideoTile';
-
-/**
- * The tile layout.
- *
- * Changes from the previous version, all of which were visible in a real call:
- *  - tiles come from the **participant roster**, not from the set of inbound
- *    media streams. Building them from `remoteStreams` meant a peer who has not
- *    published video — camera off, camera busy in another browser, or still
- *    negotiating — produced no tile at all, so each side saw only itself and the
- *    call looked broken while the mesh was in fact connected;
- *  - mute and camera state come from peer state instead of being read off a
- *    `MediaStreamTrack` during render (a track mutation re-renders nothing);
- *  - a screen share or a pinned tile gets a spotlight with the rest as a filmstrip,
- *    instead of a shared screen being squeezed into one cell of an even grid;
- *  - the grid is computed from the tile count rather than hard-coded to nine, so
- *    a seventh participant is not invisible.
- */
-
-function gridClassFor(count) {
-  if (count <= 1) return 'grid-cols-1';
-  if (count === 2) return 'grid-cols-1 sm:grid-cols-2';
-  if (count <= 4) return 'grid-cols-2 grid-rows-2';
-  if (count <= 6) return 'grid-cols-2 sm:grid-cols-3 grid-rows-3 sm:grid-rows-2';
-  if (count <= 9) return 'grid-cols-3 grid-rows-3';
-  return 'grid-cols-3 sm:grid-cols-4';
-}
 
 export default function VideoGrid({
   localStream,
@@ -78,7 +52,7 @@ export default function VideoGrid({
       const hasVideo =
         Boolean(stream) &&
         Boolean(stream.getVideoTracks?.().length) &&
-        media.video !== false &&
+        (media.video !== false || media.screen) &&
         trackLive !== false;
       list.push({
         id,
@@ -111,15 +85,21 @@ export default function VideoGrid({
     localHandRaised,
   ]);
 
-  // A pin wins over an automatic spotlight: if someone deliberately pinned a
-  // tile, a peer starting to share must not yank the view away from them.
-  const spotlightId =
-    (pinnedId && tiles.some((t) => t.id === pinnedId) && pinnedId) ||
-    tiles.find((t) => t.isScreenShare)?.id ||
-    null;
-
-  const spotlight = spotlightId ? tiles.find((t) => t.id === spotlightId) : null;
-  const rest = spotlight ? tiles.filter((t) => t.id !== spotlight.id) : tiles;
+  // Keep every media element mounted while moving the spotlight.
+  const [speaker, setSpeaker] = useState(null);
+  const speaking = tiles.filter(t => speakingIds?.has(t.id) && !t.isMuted);
+  const candidate = speaking.find(t => t.id === speaker)?.id || speaking[0]?.id;
+  useEffect(() => {
+    if (!candidate || candidate === speaker) return;
+    const timer = setTimeout(() => setSpeaker(candidate), 380);
+    return () => clearTimeout(timer);
+  }, [candidate, speaker]);
+  const focused = tiles.find(t => t.isScreenShare)
+    || tiles.find(t => t.id === pinnedId)
+    || tiles.find(t => t.id === speaker && !t.isMuted && (!t.isCameraOff || candidate === speaker))
+    || tiles.find(t => !t.isLocal && !t.isCameraOff)
+    || tiles.find(t => !t.isCameraOff)
+    || tiles[1] || tiles[0];
 
   const renderTile = (tile) => (
     <VideoTile
@@ -130,42 +110,10 @@ export default function VideoGrid({
     />
   );
 
-  if (tiles.length === 0) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-primary)] p-8 text-center">
-        <p className="max-w-sm text-sm text-[var(--on-surface-muted)]">
-          Nobody here yet. The shared workspace works without video — the widgets do not need a
-          camera.
-        </p>
-      </div>
-    );
-  }
-
-  if (spotlight) {
-    return (
-      <div className="flex h-full w-full flex-col gap-2 bg-transparent p-2">
-        <div className="min-h-0 flex-1">{renderTile(spotlight)}</div>
-        {rest.length > 0 && (
-          <div className="flex h-24 shrink-0 gap-2 overflow-x-auto pb-1 sm:h-32">
-            {rest.map((tile) => (
-              <div key={tile.id} className="aspect-video h-full shrink-0">
-                {renderTile(tile)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div
-      className={`grid h-full w-full gap-2 bg-transparent p-2 transition-all duration-300 ${gridClassFor(
-        tiles.length
-      )}`}
-    >
-      {tiles.map((tile) => (
-        <div key={tile.id} className="min-h-0 min-w-0">
+    <div className={'stage ' + (tiles.length === 1 ? 'solo' : tiles.length === 2 && !focused.isScreenShare ? 'duo' : 'rail')}>
+      {tiles.map(tile => (
+        <div key={tile.id} className={tile.id === focused.id ? 'stage-main' : 'stage-thumb'}>
           {renderTile(tile)}
         </div>
       ))}

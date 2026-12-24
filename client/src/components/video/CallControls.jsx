@@ -88,6 +88,7 @@ export default function CallControls({
   isCameraOff = false,
   isScreenSharing = false,
   canShareScreen = true,
+  panel,
   canEdit = true,
   isHost = false,
   isHandRaised = false,
@@ -137,19 +138,19 @@ export default function CallControls({
     { type: 'MEETING_TIMER', icon: 'timer', label: 'Meeting timer' },
   ];
 
-  const tray = 'room-drawer absolute bottom-[4rem] z-50 p-2 text-[var(--on-surface)] sm:bottom-[4.4rem]';
+  const tray = 'room-drawer absolute top-[4rem] z-50 p-2 text-[var(--on-surface)] sm:top-[4.4rem]';
   const menuRow = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition-colors hover:bg-white/[0.07]';
 
   return (
     <div
       ref={barRef}
-      className="control-dock ftos-rise fixed bottom-3 left-1/2 z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-0.5 p-1 sm:bottom-4 sm:gap-1 sm:p-1.5"
+      className="control-dock fixed flex items-center gap-1"
       aria-label="Meeting controls"
     >
       <DockButton
         icon={isMuted ? 'micOff' : 'mic'}
         label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-        displayLabel={<><span className="hidden md:inline">Microphone</span><span className="md:hidden">Mic</span></>}
+        displayLabel="Mic"
         danger={isMuted}
         onClick={onToggleMic}
         aria-pressed={isMuted}
@@ -159,7 +160,7 @@ export default function CallControls({
         <DockButton
           icon="screen"
           label={isScreenSharing ? 'Stop sharing' : 'Share screen'}
-          displayLabel="Screen"
+          displayLabel="Share"
           active={isScreenSharing}
           disabled={!canShareScreen}
           onClick={onToggleScreenShare}
@@ -207,8 +208,8 @@ export default function CallControls({
         )}
       </div>
 
-      <DockButton icon="chat" label="Chat" badge={unreadChatCount > 0 ? (unreadChatCount > 9 ? '9+' : unreadChatCount) : null} onClick={onToggleChat} />
-      <DockButton icon="people" label="People" badge={participantCount} onClick={onToggleParticipants} />
+      <DockButton icon="chat" label="Chat" active={panel === 'chat'} badge={unreadChatCount > 0 ? (unreadChatCount > 9 ? '9+' : unreadChatCount) : null} onClick={onToggleChat} />
+      <DockButton icon="people" label="People" active={panel === 'participants'} badge={participantCount} onClick={onToggleParticipants} />
 
       <div className="relative">
         <DockButton icon="more" label="More" active={menu === 'more'} onClick={() => setMenu((value) => (value === 'more' ? null : 'more'))} aria-expanded={menu === 'more'} />
@@ -232,6 +233,11 @@ export default function CallControls({
                 <Icon name="hand" size={16} /><span>{isHandRaised ? 'Lower hand' : 'Raise hand'}</span>
               </button>
             )}
+            <button type="button" className={menuRow} onClick={()=>{
+              setMenu(null);
+              if (document.fullscreenElement) document.exitFullscreen();
+              else document.documentElement.requestFullscreen?.().catch(()=>{});
+            }}>{typeof document !== 'undefined' && document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'}</button>
             {onToggleTimeline && <button type="button" onClick={() => { onToggleTimeline(); setMenu(null); }} className={menuRow}><Icon name="timeline" size={16} /><span>Session timeline</span></button>}
             {onToggleFollow && <button type="button" onClick={() => { onToggleFollow(); setMenu(null); }} className={`${menuRow} ${followingPresenter ? 'text-blue-600 dark:text-blue-300' : ''}`}><Icon name="follow" size={16} /><span>{followingPresenter ? 'Stop following' : 'Follow presenter'}</span></button>}
             {onShareLink && <button type="button" onClick={() => { onShareLink(); setMenu(null); }} className={menuRow}><Icon name="share" size={16} /><span>Copy invite link</span></button>}

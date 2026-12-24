@@ -58,6 +58,7 @@ function Avatar({ name, speaking }) {
 }
 
 export default function ParticipantList({
+  orbit,
   isOpen,
   onClose,
   peers,
@@ -116,6 +117,7 @@ export default function ParticipantList({
       className={`room-side-panel room-drawer flex flex-col overflow-hidden transition-transform duration-300 ease-in-out ${
         isOpen ? 'translate-x-0' : 'pointer-events-none translate-x-[calc(100%+1rem)]'
       }`}
+      inert={!isOpen}
       aria-hidden={!isOpen}
     >
       <div className="flex items-center justify-between border-b border-[var(--surface-border)] bg-[var(--surface-raised)] px-4 py-3">
@@ -133,6 +135,7 @@ export default function ParticipantList({
         </button>
       </div>
 
+      {orbit}
       {isHost && (
         <div className="flex items-center justify-between border-b border-[var(--surface-border)] bg-amber-500/10 px-4 py-2.5">
           <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
