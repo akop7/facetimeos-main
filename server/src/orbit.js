@@ -30,6 +30,26 @@ export function attachOrbit(io, socket) {
     broadcast(room);
   }
   socket.on('orbit-stop', () => stop?.());
+  function closeIfLast() {
+    const room = current();
+    const m = room && meetings.get(room);
+    if (!m || m.ended || room.peers.size !== 1 || !m.lines.length) return;
+    setTimeout(async () => {
+      resetDay();
+      if (m.ended || room.peers.size || requests >= 100) return;
+      m.ended = true;
+      requests++;
+      try {
+        const response = await fetch('http://127.0.0.1:8011/analyze', {
+          method:'POST', headers:{'content-type':'application/json'}, signal:AbortSignal.timeout(22000),
+          body:JSON.stringify({room:room.id, lines:m.lines, finish:true})
+        });
+        if (response.ok) m.report = await response.json();
+      } catch { console.warn('Orbit auto-report unavailable'); }
+    }, 60000).unref();
+  }
+  socket.on('leave-room', closeIfLast);
+  socket.on('disconnect', closeIfLast);
   socket.on('leave-room', () => stop?.());
   socket.on('disconnect', () => stop?.());
   socket.on('orbit-pcm', data => {
@@ -69,6 +89,7 @@ export function attachOrbit(io, socket) {
       const controller = new AbortController();
       let bytes = 0;
       const started = Date.now();
+      seconds += 15;
       streams++;
       m.speakers.set(peerId,socket.data.displayName);
       const finish = () => {

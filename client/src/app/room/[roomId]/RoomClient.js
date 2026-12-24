@@ -11,6 +11,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { roomPath, validRoomId } from '../../../lib/room-link';
+import Orbit from '../../../components/Orbit';
 
 import VideoGrid from '../../../components/video/VideoGrid';
 import CallControls from '../../../components/video/CallControls';
@@ -470,6 +471,7 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
   const onEvent = useCallback((event) => eventRef.current?.(event), []);
 
   const {
+    signalingRef,
     connected,
     transportNote,
     peers,
@@ -1085,6 +1087,8 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
 
   return (
     <div className="room-shell relative h-[100dvh] w-full overflow-hidden text-[var(--on-surface)]">
+      <Orbit socket={connected ? signalingRef.current?.socket : null} host={isHost}
+        stream={localStream} audible={isAudioEnabled} roomId={roomId} />
       <VideoGrid
         localStream={localStream}
         remoteStreams={remoteStreams}

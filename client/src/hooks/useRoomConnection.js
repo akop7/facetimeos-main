@@ -464,6 +464,7 @@ export function useRoomConnection({ roomId, session, provider, onEvent }) {
     Boolean(peerId) && (isOwner || roomState.hostPeerId === peerId || session?.role === 'host');
 
   return {
+    signalingRef,
     connected,
     transportNote,
     peers,
