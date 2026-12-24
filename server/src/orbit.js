@@ -14,41 +14,56 @@ export function attachOrbit(io, socket) {
     const room = roomManager.getRoom(roomId);
     return room?.peers.get(peerId)?.socketId === socket.id ? room : null;
   }
-  function broadcast(room) {
-    const m = meetings.get(room);
-    const payload = { lines: m.lines, report: m.report, ended: m.ended, speakers: [...m.speakers.values()] };
-    for (const p of room.peers.values()) io.to(p.socketId).emit('orbit-state', payload);
+  function access(room) {
+    if (!meetings.has(room)) meetings.set(room, {granted:new Set(), pending:new Set(), sessions:new Map()});
+    return meetings.get(room);
+  }
+  function privateState(room) {
+    return access(room).sessions.get(socket.data.peerId);
+  }
+  function permissions(room) {
+    const a = access(room);
+    for (const p of room.peers.values()) {
+      const host = roomManager.isHost(room.id,p.peerId);
+      io.to(p.socketId).emit('orbit-access',{
+        allowed:host || a.granted.has(p.peerId), requested:a.pending.has(p.peerId),
+        ...(host ? {granted:[...a.granted], pending:[...a.pending]} : {})
+      });
+    }
+  }
+  function publish(room) {
+    if (current() !== room) return;
+    const m = privateState(room);
+    if (m) socket.emit('orbit-state',{lines:m.lines, report:m.report, ended:m.ended, speakers:[...m.speakers.values()]});
   }
   function append(room, text) {
-    const m = meetings.get(room);
+    const m = privateState(room);
     if (!m || m.ended || current() !== room || m.lines.length >= 400) return;
     const stamp = new Date().toISOString().slice(11,19);
     m.lines.push(stamp + ' ' + socket.data.displayName + ': ' + text.slice(0,500));
-    broadcast(room);
+    publish(room);
   }
   socket.on('orbit-stop', () => stop?.());
-  function closeIfLast() {
+  function release() {
+    stop?.();
     const room = current();
-    const m = room && meetings.get(room);
-    if (!m || m.ended || room.peers.size !== 1 || !m.lines.length) return;
-    setTimeout(async () => {
-      resetDay();
-      if (m.ended || room.peers.size || requests >= 100) return;
-      m.ended = true;
-      requests++;
-      try {
-        const response = await fetch('http://127.0.0.1:8011/analyze', {
-          method:'POST', headers:{'content-type':'application/json'}, signal:AbortSignal.timeout(22000),
-          body:JSON.stringify({room:room.id, lines:m.lines, finish:true})
-        });
-        if (response.ok) m.report = await response.json();
-      } catch { console.warn('Orbit auto-report unavailable'); }
-    }, 60000).unref();
+    if (!room) return;
+    const a = access(room);
+    const id = socket.data.peerId;
+    a.pending.delete(id);
+    if (room.peers.size === 1) meetings.delete(room);
+    else {
+      permissions(room);
+      setTimeout(() => {
+        if (!room.peers.has(id)) {
+          a.sessions.delete(id);
+          a.granted.delete(id);
+        }
+      },60000).unref();
+    }
   }
-  socket.on('leave-room', closeIfLast);
-  socket.on('disconnect', closeIfLast);
-  socket.on('leave-room', () => stop?.());
-  socket.on('disconnect', () => stop?.());
+  socket.on('leave-room',release);
+  socket.on('disconnect',release);
   socket.on('orbit-pcm', data => {
     if (Buffer.isBuffer(data)) stop?.write(data);
   });
@@ -60,21 +75,45 @@ export function attachOrbit(io, socket) {
     const host = roomManager.isHost(roomId, peerId);
     const action = input?.action;
     const text = typeof input?.text === 'string' ? input.text.trim().slice(0,500) : '';
-    let m = meetings.get(room);
+    const a = access(room);
+    const fail = error => reply({error});
+    const allowed = () => roomManager.isHost(roomId,peerId) || a.granted.has(peerId);
+    let m = privateState(room);
     if (action === 'sync') {
-      if (m) broadcast(room);
-      return reply({active:!!m});
+      permissions(room);
+      if (allowed()) publish(room);
+      return reply({privateOrbit:true});
     }
-    if (Date.now()-last < 500) return reply({error:'Try again in a moment.'});
-    last = Date.now();
-    if (action === 'start' && host && !m) {
-      m = {lines:[], speakers:new Map(), stops:new Set(), ended:false};
-      meetings.set(room,m);
-      broadcast(room);
+    if (action === 'request') {
+      if (!allowed() && !a.pending.has(peerId)) {
+        a.pending.add(peerId);
+        permissions(room);
+      }
       return reply({});
     }
-    const fail = error => reply({error});
-    if (!m || m.ended) return fail('Orbit is not active.');
+    if (action === 'grant' || action === 'revoke') {
+      const target = input.target;
+      if (!host || !room.peers.has(target) || target === peerId) return fail('Only the host can manage access.');
+      a.pending.delete(target);
+      if (action === 'grant') a.granted.add(target);
+      else {
+        a.granted.delete(target);
+        const old = a.sessions.get(target);
+        a.sessions.delete(target);
+        old?.stops.forEach(close => close());
+      }
+      permissions(room);
+      return reply({});
+    }
+    if (!allowed()) return fail('Request Orbit access in People.');
+    if (!m || (action === 'start' && m.ended)) {
+      m = {lines:[], speakers:new Map(), stops:new Set(), ended:false};
+      a.sessions.set(peerId,m);
+    }
+    if (action === 'start') { publish(room); return reply({}); }
+    if (m.ended) return fail('Start a new private session.');
+    if (Date.now()-last < 300) return fail('Try again in a moment.');
+    last = Date.now();
     resetDay();
     if (action === 'note' && text && m.lines.length < 400) {
       append(room,text);
@@ -96,7 +135,7 @@ export function attachOrbit(io, socket) {
         audio.close();
         m.stops.delete(finish);
         m.speakers.delete(peerId);
-        broadcast(room);
+        publish(room);
         socket.emit('orbit-stopped');
       };
       const timer = setInterval(() => {
@@ -111,7 +150,7 @@ export function attachOrbit(io, socket) {
       };
       stop = finish;
       m.stops.add(finish);
-      broadcast(room);
+      publish(room);
       reply({});
       audio.onmessage = event => {
         if (stop === finish && typeof event.data === 'string') append(room,event.data);
@@ -124,13 +163,13 @@ export function attachOrbit(io, socket) {
       return;
     }
     const finish = action === 'finish';
-    if (!['ask','summary','finish'].includes(action) || (finish && !host)) return fail('Unavailable action.');
+    if (!['ask','summary','finish'].includes(action)) return fail('Unavailable action.');
     if (!m.lines.length && !finish) return fail('Add a note or transcribe speech first.');
     if (m.busy || (!finish && Date.now() - (m.last || 0) < 5000)) return fail('Wait a few seconds before asking again.');
     if (finish) {
       m.ended = true;
       for (const close of m.stops) close();
-      broadcast(room);
+      publish(room);
     }
     if (!m.lines.length) return reply({});
     if (requests >= 100) return fail('Daily AI limit reached. Download the transcript.');
@@ -140,12 +179,13 @@ export function attachOrbit(io, socket) {
     try {
       const response = await fetch('http://127.0.0.1:8011/analyze',{
         method:'POST',headers:{'content-type':'application/json'},signal:AbortSignal.timeout(22000),
-        body:JSON.stringify({room:roomId,lines:m.lines,question:action==='ask'?text:'',finish})
+        body:JSON.stringify({room:roomId,lines:m.lines,question:action==='ask'?text:'',finish:false})
       });
       if (!response.ok) throw Error();
       const result = await response.json();
-      if (action !== 'ask') { m.report=result; broadcast(room); }
-      if (current() === room) reply(result);
+      if (action !== 'ask') { m.report=result; publish(room); }
+      if (current() === room && allowed() && privateState(room) === m) reply(result);
+      else fail('Access ended.');
     } catch { fail('Analysis unavailable. Download the transcript.'); }
     finally { m.busy=false; }
   });
