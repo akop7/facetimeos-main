@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { parseInvite, roomPath } from '../lib/room-link';
 import AuthModal from '../components/ui/AuthModal';
 import ThemeSwitcher from '../components/ui/ThemeSwitcher';
 import { useAuth } from '../context/AuthContext';
@@ -110,7 +111,7 @@ export default function Home() {
         // to the server, which decides whether it really grants host.
         saveHostToken(room.roomId, room.hostToken);
         rememberName(name);
-        router.push(`/room/${room.roomId}`);
+        router.push(roomPath(room.roomId));
       } catch (err) {
         setError(
           err instanceof ApiError ? err.message : 'Could not reach the meeting server.'
@@ -127,12 +128,12 @@ export default function Home() {
       const name = displayName.trim();
       // People paste the whole invite link far more often than a bare id, so
       // accept both — and keep the `?t=` invite token if it is there.
-      const raw = roomId.trim();
-      const match = raw.match(/\/room\/([^/?#]+)(\?[^#]*)?/);
-      const target = match ? `${match[1]}${match[2] || ''}` : raw;
-      if (!name || !target) return;
+      let target;
+      try { target = parseInvite(roomId); } catch { target = null; }
+      if (!target) return setError('Paste a valid room ID or invite link.');
+      if (!name) return;
       rememberName(name);
-      router.push(`/room/${target}`);
+      router.push(target);
     },
     [displayName, roomId, router]
   );

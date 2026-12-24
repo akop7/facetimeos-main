@@ -10,6 +10,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { roomPath, validRoomId } from '../../../lib/room-link';
 
 import VideoGrid from '../../../components/video/VideoGrid';
 import CallControls from '../../../components/video/CallControls';
@@ -569,7 +570,7 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
 
   const shareLink = useCallback(async () => {
     const origin = process.env.NEXT_PUBLIC_WEB_URL || window.location.origin;
-    const url = `${origin}/room/${roomId}`;
+    const url = new URL(roomPath(roomId), origin).href;
     try {
       await navigator.clipboard.writeText(url);
       notify('Invite link copied to your clipboard.');
@@ -1294,7 +1295,8 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
 function RoomRoute() {
   const params = useParams();
   const searchParams = useSearchParams();
-  const roomId = String(params?.roomId || '');
+  const id = params?.roomId === 'live' ? searchParams.get('id') : params?.roomId;
+  const roomId = validRoomId(id) ? id : '';
   const inviteToken = searchParams.get('t');
 
   const {
