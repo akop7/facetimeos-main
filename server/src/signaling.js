@@ -1,3 +1,4 @@
+import { attachOrbit } from './orbit.js';
 import {
   ROLES,
   sanitizeDisplayName,
@@ -278,6 +279,7 @@ function handleDeparture(io, socket, { silent = false, reason = 'left' } = {}) {
 
 export function setupSignaling(io) {
   io.on('connection', (socket) => {
+    attachOrbit(io, socket);
     const limiter = new RateLimiter();
     socket.data.limiter = limiter;
 
