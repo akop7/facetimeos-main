@@ -5,10 +5,34 @@ from uuid import UUID, uuid4
 
 import boto3
 from botocore.config import Config
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+from vosk import Model, KaldiRecognizer
 from pydantic import BaseModel
 
 app = FastAPI(docs_url=None, redoc_url=None)
+english = Model("vosk-model-small-en-us-0.15")
+
+
+@app.websocket("/speech")
+async def speech(ws: WebSocket):
+    await ws.accept()
+    recognizer = await run_in_threadpool(KaldiRecognizer, english, 16000)
+    samples = 0
+    try:
+        while True:
+            data = await ws.receive_bytes()
+            samples += len(data) // 2
+            boundary = await run_in_threadpool(recognizer.AcceptWaveform, data)
+            if boundary or samples >= 16000 * 12:
+                samples = 0
+                raw = await run_in_threadpool(recognizer.Result if boundary else recognizer.FinalResult)
+                text = json.loads(raw)["text"]
+                if text:
+                    await ws.send_text(text)
+    except WebSocketDisconnect:
+        return
+
 config = Config(connect_timeout=2, read_timeout=12, retries={"total_max_attempts": 1})
 model = boto3.client("bedrock-runtime", region_name="eu-west-1", config=config)
 storage = boto3.client("s3", region_name="eu-north-1", config=config)

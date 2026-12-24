@@ -1,8 +1,5 @@
-import { PassThrough } from 'node:stream';
-import { TranscribeStreamingClient, StartStreamTranscriptionCommand } from '@aws-sdk/client-transcribe-streaming';
 import { roomManager } from './room-manager.js';
 
-const speech = new TranscribeStreamingClient({ region: 'eu-west-1' });
 const meetings = new WeakMap();
 let day = '', requests = 0, seconds = 0, streams = 0;
 function resetDay() {
@@ -85,8 +82,7 @@ export function attachOrbit(io, socket) {
     }
     if (action === 'listen') {
       if (stop || streams >= 4 || seconds >= 3600 || m.lines.length >= 400) return fail('Transcription limit reached. Share a typed note.');
-      const audio = new PassThrough({highWaterMark:32000});
-      const controller = new AbortController();
+      const audio = new WebSocket('ws://127.0.0.1:8011/speech');
       let bytes = 0;
       const started = Date.now();
       seconds += 15;
@@ -97,8 +93,7 @@ export function attachOrbit(io, socket) {
         clearInterval(timer);
         stop = null;
         streams--;
-        audio.end();
-        controller.abort();
+        audio.close();
         m.stops.delete(finish);
         m.speakers.delete(peerId);
         broadcast(room);
@@ -111,31 +106,21 @@ export function attachOrbit(io, socket) {
       },1000);
       finish.write = data => {
         bytes += data.length;
-        if (current() !== room || data.length > 8192 || bytes > 32000 + (Date.now()-started)*33 || audio.writableNeedDrain) return finish();
-        audio.write(data);
+        if (current() !== room || data.length > 8192 || bytes > 32000 + (Date.now()-started)*33 || audio.bufferedAmount > 64000) return finish();
+        if (audio.readyState === WebSocket.OPEN) audio.send(data);
       };
       stop = finish;
       m.stops.add(finish);
       broadcast(room);
       reply({});
-      async function* chunks() {
-        for await (const AudioChunk of audio) yield {AudioEvent:{AudioChunk}};
-      }
-      try {
-        const response = await speech.send(new StartStreamTranscriptionCommand({
-          LanguageCode:'en-US', MediaEncoding:'pcm', MediaSampleRateHertz:16000, AudioStream:chunks()
-        }),{abortSignal:controller.signal});
-        for await (const event of response.TranscriptResultStream) {
-          for (const r of event.TranscriptEvent?.Transcript?.Results || []) {
-            if (!r.IsPartial && stop === finish && r.Alternatives?.[0]?.Transcript) append(room,r.Alternatives[0].Transcript);
-          }
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          console.warn('Orbit transcription:',err.name);
-          socket.emit('orbit-error','Transcription unavailable. Share a typed note instead.');
-        }
-      } finally { finish(); }
+      audio.onmessage = event => {
+        if (stop === finish && typeof event.data === 'string') append(room,event.data);
+      };
+      audio.onerror = () => {
+        if (stop === finish) socket.emit('orbit-error','Transcription unavailable. Share a typed note instead.');
+        finish();
+      };
+      audio.onclose = finish;
       return;
     }
     const finish = action === 'finish';

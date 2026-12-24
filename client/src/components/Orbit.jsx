@@ -97,7 +97,7 @@ export default function Orbit({ socket, host, stream, audible, roomId }) {
     {open && <section className="mb-2 flex max-h-[65dvh] w-[360px] max-w-full flex-col gap-3 overflow-y-auto rounded-2xl border border-white/15 bg-[#111925] p-4 shadow-2xl">
       <header className="flex items-center justify-between"><b>◎ Orbit · Meeting assistant</b>
         <button onClick={()=>show(false)} aria-label="Close Orbit">✕</button></header>
-      <p className="text-xs leading-5 text-slate-300">Share notes or opt in to transcribe your microphone. AWS processes audio in Ireland and text in the EU. Room members can see the transcript and minutes. FaceTimeOS stores no audio. A private report is saved for seven days when Orbit finishes or everyone leaves. Download before leaving.</p>
+      <p className="text-xs leading-5 text-slate-300">Share notes or opt in to transcribe your microphone. Audio is processed on the Stockholm meeting server and text in the EU. Room members can see the transcript and minutes. FaceTimeOS stores no audio. A private report is saved for seven days when Orbit finishes or everyone leaves. Download before leaving.</p>
       {!meeting && (host ? <button disabled={!socket || busy} className={button} onClick={()=>send('start')}>Start Orbit</button> : <p>The host can start Orbit.</p>)}
       {active && <>
         <p>{meeting.speakers.length ? 'Sharing audio: '+meeting.speakers.join(', ') : 'No microphones shared'}</p>
