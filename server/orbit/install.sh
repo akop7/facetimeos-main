@@ -3,7 +3,7 @@ set -euo pipefail
 cd /home/meeting
 dnf install -y python3.11 python3.11-pip libatomic
 runuser -u meeting -- python3.11 -m venv .orbit-env
-runuser -u meeting -- .orbit-env/bin/pip install -q fastapi uvicorn boto3 websockets vosk==0.3.45
+runuser -u meeting -- .orbit-env/bin/pip install -q fastapi uvicorn boto3 websockets vosk==0.3.45 'webauthn>=2.5,<3' 'pypdf>=6,<8'
 if [ ! -d vosk-model-small-en-us-0.15 ]; then
   runuser -u meeting -- curl -fsSL https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip -o vosk.zip
   echo '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  vosk.zip' | sha256sum -c -

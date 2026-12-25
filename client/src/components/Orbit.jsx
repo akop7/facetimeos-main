@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import OrbitMemory from './OrbitMemory';
 
 export default function Orbit({ socket, host, stream, audible, roomId, peers, visible, notify, mount, dismissPanel }) {
   const [access, setAccess] = useState({});
@@ -149,7 +150,11 @@ export default function Orbit({ socket, host, stream, audible, roomId, peers, vi
         })}
       </div>}
       {!access.allowed ? <button disabled={!socket || busy || access.requested} className={button} onClick={()=>send('request')}>{access.requested?'Waiting for host':'Request Orbit access'}</button> : <>
-      <p className="text-xs leading-5 text-slate-300">Only you see these notes, answers and minutes. Orbit uses your notes and your own opt-in mic. Audio is processed in Stockholm, text in the EU. Download before leaving.</p>
+      <details className="rounded-lg border border-indigo-300/25 bg-indigo-400/10 p-2">
+        <summary className="cursor-pointer font-semibold text-indigo-100">Memory · Meetings &amp; files</summary>
+        <OrbitMemory socket={socket} lineCount={lines.length}/>
+      </details>
+      <p className="text-xs leading-5 text-slate-300">Only you see these notes, answers and minutes. Orbit uses your notes and your own opt-in mic. Audio is processed in Stockholm, text in the EU. Save to Memory or download before leaving.</p>
       {!active && <button disabled={!socket || busy} className={button} onClick={()=>send('start')}>{meeting?.ended?'New private session':'Start private Orbit'}</button>}
       {active && <>
         <p>{meeting.speakers.length ? 'Sharing audio: '+meeting.speakers.join(', ') : 'No microphones shared'}</p>

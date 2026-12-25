@@ -1,4 +1,5 @@
 import { roomManager } from './room-manager.js';
+import { randomUUID } from 'node:crypto';
 
 const meetings = new WeakMap();
 let day = '', requests = 0, seconds = 0, streams = 0;
@@ -8,6 +9,59 @@ function resetDay() {
 }
 
 export function attachOrbit(io, socket) {
+  let channel = randomUUID(), working = false, nextMemory = 0;
+  const forget = () => { channel = randomUUID(); };
+  socket.on('orbit-memory', async (payload, reply) => {
+    if (typeof reply !== 'function') return;
+    const room = current();
+    const { peerId, roomId } = socket.data;
+    const allowed = () => room && current() === room && socket.data.peerId === peerId &&
+      (roomManager.isHost(roomId, peerId) || access(room).granted.has(peerId));
+    const fail = error => reply({ error });
+    if (!allowed()) return fail('Orbit access required.');
+    const action = payload?.action;
+    if (action === 'lock') { forget(); return reply({locked:true}); }
+    if (!['register','login','verify','list','save','search','delete'].includes(action))
+      return fail('Unknown memory action.');
+    if (working) return fail('Wait for the current request to finish.');
+    if (!['verify','list'].includes(action)) {
+      if (Date.now() < nextMemory) return fail('Try again in a moment.');
+      nextMemory = Date.now()+750;
+    }
+    if (action === 'register' || action === 'login') forget();
+    const body = { action, channel };
+    if (action === 'register') body.name = String(payload.name || '').slice(0,48);
+    if (action === 'verify') {
+      if (JSON.stringify(payload.credential || {}).length > 32000) return fail('Invalid credential.');
+      body.credential = payload.credential;
+    }
+    if (action === 'delete') body.id = String(payload.id);
+    if (action === 'search') {
+      body.query = String(payload.query || '').trim().slice(0,500);
+      if (!body.query) return fail('Enter a question.');
+    }
+    if (action === 'save') {
+      body.title = String(payload.title || '').slice(0,100);
+      body.kind = payload.kind;
+      if (body.kind === 'meeting') body.lines = privateState(room)?.lines || [];
+      else if (['text','pdf'].includes(body.kind) && typeof payload.data === 'string' &&
+        payload.data.length <= (body.kind === 'pdf' ? 1398104 : 30000)) body.data = payload.data;
+      else return fail('Use a PDF up to 1 MB or a shorter text file.');
+    }
+    working = true;
+    try {
+      const response = await fetch('http://127.0.0.1:8011/memory', {
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify(body),signal:AbortSignal.timeout(110000)
+      });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (allowed() && body.channel === channel) reply(data);
+      else fail('Memory locked.');
+    } catch { fail('Memory unavailable. Reopen your workspace.'); }
+    finally { working = false; }
+  });
+  socket.data.lockMemory = forget;
   let stop, last = 0;
   function current() {
     const { roomId, peerId } = socket.data;
@@ -45,6 +99,7 @@ export function attachOrbit(io, socket) {
   }
   socket.on('orbit-stop', () => stop?.());
   function release() {
+    forget();
     stop?.();
     const room = current();
     if (!room) return;
@@ -98,6 +153,7 @@ export function attachOrbit(io, socket) {
       if (action === 'grant') a.granted.add(target);
       else {
         a.granted.delete(target);
+        io.sockets.sockets.get(room.peers.get(target).socketId)?.data.lockMemory?.();
         const old = a.sessions.get(target);
         a.sessions.delete(target);
         old?.stops.forEach(close => close());
