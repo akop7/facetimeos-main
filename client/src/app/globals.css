@@ -459,6 +459,42 @@ select:focus-visible {
 }
 
 /* Meeting stage and top controls */
+.orbit-anchor {
+  position:absolute; top:calc(var(--bar) + 18px); left:18px; z-index:850;
+  color:white; font-size:14px; max-width:calc(100vw - 36px);
+}
+.orbit-launch,.orbit-glass {
+  border:1px solid rgb(255 255 255 / 22%);
+  box-shadow:0 10px 34px #04081840,inset 0 1px #ffffff12;
+}
+.orbit-launch {
+  display:flex; align-items:center; gap:8px; padding:8px 13px;
+  background:rgb(19 23 44 / 80%); backdrop-filter:blur(12px);
+  font-size:13px; font-weight:600; border-radius:24px;
+  transition:background 160ms, border-color 160ms;
+}
+.orbit-launch:hover,.orbit-launch[aria-expanded=true] {background:#24294eee;border-color:#a9b5ff}
+.orbit-glass {
+  position:absolute; top:100%; left:0; width:min(380px,calc(100vw - 36px)); max-height:calc(100dvh - var(--bar) - 86px);
+  margin-top:9px; border-radius:18px; background:rgb(15 22 41 / 25%);
+  -webkit-backdrop-filter:blur(22px) brightness(.43);
+  backdrop-filter:blur(22px) brightness(.43);
+  display:flex; flex-direction:column; overflow:hidden; transform-origin:top left;
+}
+.orbit-glass .orbit-content {min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.orbit-glass .orbit-content > * {flex-shrink:0}
+.orbit-glass textarea {min-height:72px}
+.orbit-anchor :focus-visible {outline:2px solid #99deff;outline-offset:2px}
+@supports not (backdrop-filter:blur(1px)) {
+  .orbit-glass {background:#111a2de6}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .orbit-glass,.room-side-panel .orbit-content {animation:orbit-open 230ms cubic-bezier(.2,.85,.25,1) both}
+}
+@keyframes orbit-open {
+  from {opacity:0;transform:translateY(-10px) scale(.96)}
+  to {opacity:1;transform:none}
+}
 .room-shell .meeting-widgets {top:var(--bar)}
 .room-shell .control-dock [aria-pressed=true] {outline-offset:2px}
 @media(max-width:440px){

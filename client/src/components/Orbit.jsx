@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
-export default function Orbit({ socket, host, stream, audible, roomId, peers, visible, notify }) {
+export default function Orbit({ socket, host, stream, audible, roomId, peers, visible, notify, mount, dismissPanel }) {
   const [access, setAccess] = useState({});
   const previous = useRef({});
-  const [open, show] = useState(false);
+  const [open, show] = useState(null);
+  const floating = open === 'stage';
+  const launcher = useRef(null);
   const [meeting, setMeeting] = useState(null);
   const [chat, setChat] = useState([]);
   const [text, edit] = useState('');
@@ -74,9 +77,21 @@ export default function Orbit({ socket, host, stream, audible, roomId, peers, vi
   }, [track, audible]);
 
   useEffect(() => {
-    if (!visible || !open) stop();
-    if (!visible) show(false);
+    if (!open) stop();
+    if (open === 'people' && !visible) show(null);
   }, [visible,open]);
+
+  useEffect(() => {
+    if (!floating) return;
+    function escape(event) {
+      if (event.key === 'Escape') {
+        show(null);
+        launcher.current?.focus();
+      }
+    }
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [floating]);
 
   async function send(action,target) {
     if (!socket?.connected || busy) return;
@@ -119,13 +134,8 @@ export default function Orbit({ socket, host, stream, audible, roomId, peers, vi
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   const button = 'rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20 disabled:opacity-40';
-  return <aside className="max-h-[65%] shrink-0 overflow-y-auto border-b border-white/10 text-sm text-white">
-    <button aria-expanded={open} onClick={()=>show(!open)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
-      <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-500/25 text-xl text-indigo-200">◎</span>
-      <span className="flex-1"><b>Orbit AI</b><small className="block text-slate-300">{listening?'Transcribing your mic':access.pending?.length ? access.pending.length+' access requests' : 'Private assistant'}</small></span>
-      <span>{open?'−':'+'}</span>
-    </button>
-    {open && <section className="flex flex-col gap-3 px-4 pb-4">
+  const status = listening ? 'Transcribing your mic' : access.pending?.length ? access.pending.length+' access requests' : 'Private assistant';
+  const content = <section className="orbit-content flex flex-col gap-3 px-4 pb-4">
       {host && peers.size > 0 && <div className="space-y-2">
         <b className="text-xs text-slate-300">Meeting access</b>
         {[...peers].map(([id,peer])=>{
@@ -166,6 +176,36 @@ export default function Orbit({ socket, host, stream, audible, roomId, peers, vi
       </>}
       {busy && <p role="status">Working…</p>}
       {error && <p role="alert" className="text-orange-300">{error}</p>}
-    </section>}
-  </aside>;
+    </section>;
+  return <>
+    {mount && createPortal(<>
+      <button ref={launcher} type="button" className="orbit-launch" aria-expanded={floating}
+        onClick={() => { dismissPanel(); show(floating ? null : 'stage'); }}>
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="7.5" stroke="#b7aeff" strokeWidth="1.6"/>
+          <ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-35 12 12)" stroke="#81e8ff" strokeWidth="1.5"/>
+          <circle cx="12" cy="12" r="2.6" fill="white"/>
+        </svg>
+        Orbit AI
+        {listening && <span className="h-2 w-2 rounded-full bg-red-400" aria-label="Transcribing" />}
+        <span aria-hidden="true">{floating?'⌃':'⌄'}</span>
+      </button>
+      {floating && <aside className="orbit-glass" aria-label="Private Orbit chat">
+        <header className="flex items-center justify-between px-4 py-3">
+          <div><b>Orbit AI</b><small className="block text-indigo-100">{status}</small></div>
+          <button type="button" aria-label="Close Orbit" className="rounded-full px-3 py-2 hover:bg-white/15"
+            onClick={()=>{show(null); launcher.current?.focus();}}>✕</button>
+        </header>
+        {content}
+      </aside>}
+    </>, mount)}
+    <aside className="max-h-[65%] shrink-0 overflow-y-auto border-b border-white/10 text-sm text-white">
+      <button aria-expanded={open==='people'} onClick={()=>show(open==='people'?null:'people')} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-500/25 text-xl text-indigo-200">◎</span>
+        <span className="flex-1"><b>Orbit AI</b><small className="block text-slate-300">{status}</small></span>
+        <span>{open==='people'?'−':'+'}</span>
+      </button>
+      {open==='people' && content}
+    </aside>
+  </>;
 }

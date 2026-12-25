@@ -412,6 +412,7 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
 
   const [lifecycle, setLifecycle] = useState('active');
   const [panel, setPanel] = useState(null);
+  const [orbitMount, setOrbitMount] = useState(null);
   const [pinnedId, setPinnedId] = useState(null);
   const [followOptOut, setFollowOptOut] = useState(false);
   const [chatSeen, setChatSeen] = useState(0);
@@ -1204,10 +1205,12 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
         )}
       </div>
 
+      <div ref={setOrbitMount} className="orbit-anchor" />
       <ParticipantList
         orbit={<Orbit socket={connected ? signalingRef.current?.socket : null} host={isHost}
           stream={localStream} audible={isAudioEnabled} roomId={roomId} peers={peersForUi}
-          notify={notify} visible={panel === 'participants'} />}
+          notify={notify} visible={panel === 'participants'} mount={orbitMount}
+          dismissPanel={() => setPanel(null)} />}
         isOpen={panel === 'participants'}
         onClose={() => setPanel(null)}
         peers={peersForUi}
