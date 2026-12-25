@@ -15,107 +15,61 @@ Browsers exchange WebRTC media directly. CloudFront routes signaling to Node on 
 
 ```mermaid
 flowchart TB
-    subgraph Users ["Peers & Participants"]
-        U1["Host Browser"]
-        U2["Guest Browser"]
-    end
+    Host["Host browser"] <-->|WebRTC audio, video and screen sharing| Guest["Guest browser"]
+    Host -->|Load app| UI
+    Guest -->|Load app| UI
+    Host <-->|HTTPS and WSS| Edge
+    Guest <-->|HTTPS and WSS| Edge
 
-    subgraph AWS ["Amazon Web Services (AWS)"]
-        subgraph Edge ["Edge Layer"]
-            Amplify["AWS Amplify Hosting<br/>Next.js static export"]
+    subgraph AWS["FaceTimeOS on AWS"]
+        UI["Amplify Hosting<br/>Next.js static export"]
+        Edge["CloudFront<br/>Meeting API and Socket.IO"]
+        subgraph EC2["EC2 · Stockholm"]
+            Gateway["Node.js<br/>Signaling, membership and Orbit access"]
+            Assistant["Orbit · FastAPI<br/>Private requests and usage limits"]
+            Speech["Vosk<br/>Opt-in English transcription"]
+            Library[("SQLite<br/>Passkey-protected sources and usage")]
+            Dev["LangGraph and MCP<br/>Code analysis"]
+            Gateway <-->|Loopback HTTP and WebSocket| Assistant
+            Assistant <-->|Microphone stream and transcript| Speech
+            Assistant <-->|Private retrieval| Library
+            Assistant <-->|Selected code| Dev
         end
-
-        subgraph Compute ["Compute & Signaling Layer"]
-            AppRunner["CloudFront to EC2<br/>Node.js signaling"]
-            AppRunner --> Orbit["FastAPI · Vosk · SQLite"]
-            Orbit --> Models["Bedrock · Polly"]
+        Edge <--> Gateway
+        Gateway <-->|Room state| Rooms[("DynamoDB<br/>facetimeos-rooms")]
+        subgraph AI["Amazon Bedrock · EU"]
+            Micro["Nova Micro<br/>Chat and minutes"]
+            Lite["Nova Lite<br/>Image questions"]
+            Titan["Titan Text Embeddings V2<br/>Semantic search"]
         end
-
-        subgraph Storage ["State & Persistence Layer"]
-            DynamoDB[("Amazon DynamoDB<br/>Table: facetimeos-rooms<br/>PK: roomId | TTL: ttl")]
-        end
+        Assistant <-->|Text and meeting context| Micro
+        Assistant <-->|Approved frame and optional excerpts| Lite
+        Assistant <-->|Text and vectors| Titan
+        Assistant <-->|Answer text and MP3| Polly["Amazon Polly · Ireland"]
     end
-
-    subgraph Media ["WebRTC P2P Media Layer"]
-        P2P(("Direct Peer-to-Peer<br/>Audio / Video / DataChannels"))
-    end
-
-    U1 -->|"HTTPS (Assets & UI)"| Amplify
-    U2 -->|"HTTPS (Assets & UI)"| Amplify
-    U1 <-->|"WSS / REST (Signaling & Auth)"| AppRunner
-    U2 <-->|"WSS / REST (Signaling & Auth)"| AppRunner
-    AppRunner <-->|"Room Lifecycle & Presence Sync"| DynamoDB
-    U1 <===>|"Encrypted SRTP / WebRTC Media"| P2P
-    P2P <===>|"Encrypted SRTP / WebRTC Media"| U2
 ```
 
-### ASCII Architecture Diagram
+### Text overview
 
-```
-+-------------------------------------------------------------------------------------------------+
-|                                          USERS / PEERS                                          |
-|         +---------------------------+                           +--------------------------+    |
-|         |     Host Web Browser      |                           |     Guest Web Browser    |    |
-|         +-------------+-------------+                           +------------+-------------+    |
-+-----------------------|------------------------------------------------------|------------------+
-                        |                                                      |
-       HTTPS (UI/Pages) |                                     HTTPS (UI/Pages) |
-                        v                                                      v
-+-------------------------------------------------------------------------------------------------+
-|                                       AWS AMPLIFY HOSTING                                       |
-|                                (Next.js 16 Edge / CDN Distribution)                             |
-|                                [Built automatically via amplify.yml]                            |
-+-------------------------------------------------------------------------------------------------+
-                        |                                                      |
-    WSS / REST Signaling|                                  WSS / REST Signaling|
-                        v                                                      v
-+-------------------------------------------------------------------------------------------------+
-|                                         AWS APP RUNNER                                          |
-|                                (Signaling & Room Authority Container)                           |
-|                             * Production Dockerfile on Node.js 22 Alpine                        |
-|                             * Health Probe: GET /health (:3001)                                 |
-|                             * JWT Session Tokens & WebRTC Negotiation                          |
-+-------------------------------------------------------------------------------------------------+
-                                                |
-                              CRUD Room State & | Presence Tracking
-                                                v
-+-------------------------------------------------------------------------------------------------+
-|                                        AMAZON DYNAMODB                                          |
-|                                   (Table: facetimeos-rooms)                                     |
-|                       * Partition Key: roomId (String)                                          |
-|                       * Status, Host Info, Metadata, Participants Map                           |
-|                       * Automatic 72-Hour Ephemeral Expiration via TTL                          |
-|                       * Graceful In-Memory Fallback when AWS is Offline                         |
-+-------------------------------------------------------------------------------------------------+
-
-                      =====================================================
-                      DIRECT PEER-TO-PEER WEBRTC MEDIA (Audio / Video / Data)
-                      [Host Browser] <====== WebRTC P2P / SRTP ======> [Guest Browser]
-                      =====================================================
+```text
+Browser <-------- WebRTC media --------> Browser
+  ├── Amplify                         Web application
+  └── CloudFront → Node.js on EC2      Meeting API and signaling
+                     ├── DynamoDB     Room state
+                     └── Orbit        Private FastAPI service
+                          ├── Vosk    Opt-in transcription
+                          ├── SQLite  Memory and usage counters
+                          ├── MCP     Code tools coordinated by LangGraph
+                          ├── Bedrock Nova Micro, Nova Lite and Titan
+                          └── Polly   Spoken answers
 ```
 
----
+### How Orbit handles meeting data
 
-## 🌟 Key AWS Architectural Decisions
-
-1. **Frontend on AWS Amplify Hosting (`client/`)**:
-   - Automated CI/CD edge deployment configured via [`amplify.yml`](amplify.yml).
-   - Global CDN caching with Next.js App Router support for instant page loads.
-   - Built-in HTTPS encryption satisfies strict WebRTC `getUserMedia` browser security requirements.
-
-2. **Signaling Backend on AWS App Runner (`server/`)**:
-   - Packaged as a production-grade, containerized service via [`server/Dockerfile`](server/Dockerfile).
-   - Manages WebSocket (`socket.io`) connections with auto-scaling and seamless HTTPS/WSS termination.
-   - Container health monitoring via `/health` endpoint with active uptime and service telemetry.
-
-3. **Room Lifecycle on Amazon DynamoDB**:
-   - Managed by the [`DynamoDBRoomManager`](server/src/dynamodb-room-manager.js) module using `@aws-sdk/client-dynamodb` and `@aws-sdk/lib-dynamodb`.
-   - Single-digit millisecond latency for room lookups (`getRoom`), creation (`createRoom`), participant presence updates (`updateParticipantState`), and closure (`closeRoom`).
-   - Native DynamoDB Time-to-Live (TTL) automatically purges idle rooms after 72 hours without requiring background cron tasks.
-   - **Graceful In-Memory Fallback**: If AWS credentials or DynamoDB are unavailable in local or test environments, the server automatically degrades to an in-memory store so development and testing never fail.
-
-4. **Zero Media Bottlenecks**:
-   - High-bandwidth video and audio tracks stream directly between clients via WebRTC mesh connections, keeping AWS compute costs minimal and ensuring zero latency overhead.
+- The host grants Orbit access per participant. The gateway returns answers to the requesting socket. Each participant decides whether to transcribe their own microphone.
+- The browser previews a single screen or whiteboard image before submission. Searching saved sources alongside an image requires a separate selection and an unlocked workspace.
+- Orbit ranks excerpts using BM25 and Titan embeddings. Nova Lite can compare those excerpts with the image. Polly playback happens in the requesting browser.
+- Amplify builds the web client. The Node.js and Python services deploy separately. See the [Orbit guide](ORBIT.md) for limits, data handling and an interview demo.
 
 ---
 
@@ -138,13 +92,13 @@ flowchart TB
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `NEXT_PUBLIC_SIGNALING_URL` | Public HTTPS/WSS URL of the App Runner signaling server | `http://localhost:3001` |
+| `NEXT_PUBLIC_SIGNALING_URL` | Public signaling URL through CloudFront | `http://localhost:3001` |
 
 ---
 
-## 🚀 AWS Deployment Guide (For Evaluators)
+## Alternative App Runner setup
 
-Follow these steps to deploy FaceTimeOS to your AWS environment in under 10 minutes:
+This historical setup covers the web client and signaling only. The live EC2 deployment also runs Orbit as a separate local service.
 
 ### Step 1: Create Amazon DynamoDB Table
 
