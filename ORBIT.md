@@ -13,6 +13,18 @@ Use **Add note**, **Ask Orbit** and **Summarize** for private work. **Finish Orb
 
 ## Operations
 
+### Personal memory
+
+In an approved Orbit session, expand **Memory → Create a workspace**. Give the workspace a name and create a discoverable passkey on the production Amplify domain. On later visits choose **Unlock with passkey**. Use a synced passkey or keep access to the authenticator. A workspace name cannot recover a lost key. Creating a second key here creates a separate workspace. The passkey authenticates the library, not admission to a meeting.
+
+Save a snapshot of your own finalized transcript lines, or import a searchable PDF, Markdown or plain text file. The import limit is 1 MiB, 30 PDF pages, 30,000 characters and 60 chunks. Scanned pages require OCR elsewhere. Each library holds up to 40 sources. Use **Ask memory** for saved content, and **Ask Orbit** for the live session. Expand numbered references to inspect the source text. Document contents are untrusted, and citation numbers do not guarantee factual accuracy.
+
+The server verifies passkeys against the configured production origin. The gateway binds a random channel to a live authorized socket and discards it on lock, disconnect or revocation. Unlock lasts up to 30 minutes. Library text and vector data persist separately from ephemeral room state in the meeting user's SQLite database on the instance. Keep copies of important originals. There is no managed backup, cross-instance replication or automatic expiration for this library. Deleting an entry removes it from future searches. Uploaded PDF bytes are parsed in a resource-limited process and are not archived. Text goes to Titan Text Embeddings V2 and selected excerpts go to Nova Micro for answers.
+
+### Retrieval evaluation
+
+Run `python -m orbit.evaluate` from the server folder in the Orbit environment with Titan invocation rights. Five synthetic sources and five questions exercise exact and paraphrased queries. The script reports the rank of each labeled source, top-one accuracy and recall at three. It makes ten embedding calls. This small benchmark measures retrieval only.
+
 The Node service uses the local websocket at /speech and POST /analyze on loopback port 8011. The Python service runs under systemd as orbit. The deployment script in server/orbit assumes Amazon Linux 2023, Node 22, a meeting user and an existing meeting service.  Deployment of the server is separate from Amplify.
 
 The instance role needs bedrock:InvokeModel for the EU Nova Micro inference profile and its foundation model, with no S3 permission required for private sessions. It needs no microphone access or AWS Transcribe permission.
