@@ -10,9 +10,11 @@ from starlette.concurrency import run_in_threadpool
 from vosk import Model, KaldiRecognizer
 from pydantic import BaseModel
 from .memory import router as memory_router
+from .developer import router as developer_router
 
 app = FastAPI(docs_url=None, redoc_url=None)
 app.include_router(memory_router)
+app.include_router(developer_router)
 english = Model("vosk-model-small-en-us-0.15")
 
 

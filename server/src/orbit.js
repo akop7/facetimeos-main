@@ -11,6 +11,40 @@ function resetDay() {
 export function attachOrbit(io, socket) {
   let channel = randomUUID(), working = false, nextMemory = 0;
   const forget = () => { channel = randomUUID(); };
+  socket.on('orbit-developer', async (payload, reply) => {
+    if (typeof reply !== 'function') return;
+    const room = current();
+    const {roomId, peerId} = socket.data;
+    const allowed = () => room && current() === room && socket.data.peerId === peerId &&
+      (roomManager.isHost(roomId,peerId) || access(room).granted.has(peerId));
+    const fail = error => reply({error});
+    if (!allowed()) return fail('Request Orbit access first.');
+    const {action, files, question, includeNotes, editor} = payload || {};
+    if (!['review','explain','docs','issue','fix','diagram'].includes(action) ||
+        !Array.isArray(files) || files.length > 5 || typeof question !== 'string' ||
+        question.length > 800 || files.some(f => typeof f?.source !== 'string' ||
+          typeof f.path !== 'string' || f.path.length > 220) ||
+        files.reduce((n,f)=>n+f.source.length,0)>30000) return fail('Choose up to 5 files and 30,000 characters.');
+    if ((editor || action==='fix') && !roomManager.canUseTool(roomId,peerId,'code')) return fail('Code editor access required.');
+    if (action==='fix' && (!editor || files.length!==1 || files[0].source.length>6000)) return fail('Choose an editor file under 6,000 characters.');
+    resetDay();
+    if (requests>=100 || working || Date.now()<nextMemory) return fail('Orbit is busy or has reached its daily limit.');
+    requests++;
+    nextMemory=Date.now()+5000;
+    working=true;
+    try {
+      const notes=includeNotes ? (privateState(room)?.lines || []).slice(-20) : [];
+      const response=await fetch('http://127.0.0.1:8011/developer',{
+        method:'POST',headers:{'content-type':'application/json'},signal:AbortSignal.timeout(90000),
+        body:JSON.stringify({action,question,notes,files:files.map(({source,path})=>({source,path}))})
+      });
+      if (!response.ok) throw Error();
+      const preview=await response.json();
+      if (allowed()) reply(preview);
+      else fail('Orbit access ended.');
+    } catch { fail('Developer service unavailable.'); }
+    finally { working=false; }
+  });
   socket.on('orbit-memory', async (payload, reply) => {
     if (typeof reply !== 'function') return;
     const room = current();
