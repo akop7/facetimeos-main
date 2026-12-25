@@ -11,6 +11,31 @@ function resetDay() {
 export function attachOrbit(io, socket) {
   let channel = randomUUID(), working = false, nextMemory = 0;
   const forget = () => { channel = randomUUID(); };
+  socket.on('orbit-live', async (payload, reply) => {
+    if (typeof reply !== 'function') return;
+    const room = current(), session = channel;
+    const {roomId,peerId} = socket.data;
+    const allowed = () => room && current() === room && session === channel &&
+      socket.data.peerId === peerId && (roomManager.isHost(roomId,peerId) || access(room).granted.has(peerId));
+    if (!allowed()) return reply({error:'Request Orbit access first.'});
+    const {action,text,image,memory} = payload || {};
+    if (!['voice','vision'].includes(action) || typeof text !== 'string' || !text.trim() ||
+        text.length > 1000 || (action === 'vision' && (typeof image !== 'string' || image.length > 1266668)))
+      return reply({error:'Check your question or choose a smaller image.'});
+    if (working || Date.now()<nextMemory) return reply({error:'Wait a moment and try again.'});
+    working = true;
+    nextMemory = Date.now()+1200;
+    try {
+      const response = await fetch('http://127.0.0.1:8011/live',{
+        method:'POST', headers:{'content-type':'application/json'}, signal:AbortSignal.timeout(70000),
+        body:JSON.stringify({channel,action,text,image:action==='vision'?image:undefined,memory:memory===true})
+      });
+      if (!response.ok) throw Error();
+      const result = await response.json();
+      reply(allowed() ? result : {error:'Access ended.'});
+    } catch { reply({error:'Live assistant unavailable.'}); }
+    finally { working=false; }
+  });
   socket.on('orbit-developer', async (payload, reply) => {
     if (typeof reply !== 'function') return;
     const room = current();
@@ -243,7 +268,10 @@ export function attachOrbit(io, socket) {
       publish(room);
       reply({});
       audio.onmessage = event => {
-        if (stop === finish && typeof event.data === 'string') append(room,event.data);
+        if (stop === finish && typeof event.data === 'string' && current() === room && allowed()) {
+          append(room,event.data);
+          socket.emit('orbit-utterance',event.data);
+        }
       };
       audio.onerror = () => {
         if (stop === finish) socket.emit('orbit-error','Transcription unavailable. Share a typed note instead.');
@@ -254,14 +282,14 @@ export function attachOrbit(io, socket) {
     }
     const finish = action === 'finish';
     if (!['ask','summary','finish'].includes(action)) return fail('Unavailable action.');
-    if (!m.lines.length && !finish) return fail('Add a note or transcribe speech first.');
+    if (!m.lines.length && action === 'summary') return fail('Add a note or transcribe speech first.');
     if (m.busy || (!finish && Date.now() - (m.last || 0) < 5000)) return fail('Wait a few seconds before asking again.');
     if (finish) {
       m.ended = true;
       for (const close of m.stops) close();
       publish(room);
     }
-    if (!m.lines.length) return reply({});
+    if (!m.lines.length && finish) return reply({});
     if (requests >= 100) return fail('Daily AI limit reached. Download the transcript.');
     requests++;
     m.busy = true;
