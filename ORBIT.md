@@ -11,6 +11,14 @@ Use **Add note**, **Ask Orbit** and **Summarize** for private work. **Finish Orb
 - The server checks the socket identity against the active roster and stores each person's state separately. Only that socket receives their transcript and results. A host can see access requests and grants.
 - Private sessions use temporary server memory. They do not use the earlier shared S3 archive. Previous reports expire under their existing seven-day lifecycle. Amazon Nova Micro receives the last 20,000 characters of context. Review generated minutes for mistakes.
 
+## Developer tools
+
+Under **Orbit AI → Developer**, select the shared editor or browse a public GitHub repository. Select up to five files from its default branch. The browser reads GitHub without credentials and fetches the selected blobs by SHA. Unauthenticated GitHub rate limits apply. The browser sends selected source and the question to the meeting server. Including the last 20 private transcript lines is optional.
+
+LangGraph coordinates a local MCP reader over stdio, retrieval and a Nova Micro tool call. The MCP tools extract Python AST definitions, declaration hints for other languages and line ranges. For 6–40 passages the service ranks excerpts using Titan vectors and BM25. Smaller selections, highly fragmented files and editor replacements use full context. This is per-request retrieval, with no persistent repository index. References show which sections informed the answer.
+
+**Review code** supports optional automatic reviews of edits after four seconds of inactivity, limited to once per minute. It consumes the shared Orbit budget. Close Developer to disable it. **Suggest an edit** previews a whole-file replacement up to 6,000 input characters. The room must grant edit rights and the original must still match. Generated code is never executed automatically. **Map architecture** previews a diagram before adding shapes to the shared board. **Write documentation** exports Markdown. **Draft GitHub issue** opens an editable GitHub form after review. Opening the link sends the title and body to GitHub in the URL. Remove confidential details first. Final submission is in GitHub.
+
 ## Operations
 
 ### Personal memory

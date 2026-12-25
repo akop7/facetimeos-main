@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import OrbitMemory from './OrbitMemory';
+import Developer from './Developer';
 
-export default function Orbit({ socket, host, stream, audible, roomId, peers, visible, notify, mount, dismissPanel }) {
+export default function Orbit({ socket, host, stream, audible, roomId, peers, visible, notify, mount, dismissPanel, workspace }) {
   const [access, setAccess] = useState({});
   const previous = useRef({});
   const [open, show] = useState(null);
@@ -150,6 +151,7 @@ export default function Orbit({ socket, host, stream, audible, roomId, peers, vi
         })}
       </div>}
       {!access.allowed ? <button disabled={!socket || busy || access.requested} className={button} onClick={()=>send('request')}>{access.requested?'Waiting for host':'Request Orbit access'}</button> : <>
+      <Developer socket={socket} workspace={workspace} notify={notify} />
       <details className="rounded-lg border border-indigo-300/25 bg-indigo-400/10 p-2">
         <summary className="cursor-pointer font-semibold text-indigo-100">Memory · Meetings &amp; files</summary>
         <OrbitMemory socket={socket} lineCount={lines.length}/>

@@ -1210,6 +1210,10 @@ function RoomWorkspace({ roomId, session, onSessionPatch, onLeaveSession }) {
         orbit={<Orbit socket={connected ? signalingRef.current?.socket : null} host={isHost}
           stream={localStream} audible={isAudioEnabled} roomId={roomId} peers={peersForUi}
           notify={notify} visible={panel === 'participants'} mount={orbitMount}
+          workspace={{sharedCode,sharedMeta,sharedWhiteboard,peerId,displayName,
+            code:canUseTool(WINDOW_TYPES.CODE_EDITOR),edit:canEdit && canUseTool(WINDOW_TYPES.CODE_EDITOR),
+            draw:canEdit && canUseTool(WINDOW_TYPES.WHITEBOARD),
+            showBoard:()=>openWidget(WINDOW_TYPES.WHITEBOARD)}}
           dismissPanel={() => setPanel(null)} />}
         isOpen={panel === 'participants'}
         onClose={() => setPanel(null)}
