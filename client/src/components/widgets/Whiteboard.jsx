@@ -45,7 +45,7 @@ const SHAPES = new Set(['line', 'rectangle', 'circle']);
  * a 4K monitor still lines up on a phone; `w`/`h` are the CSS pixel size of the
  * target canvas.
  */
-function drawStroke(ctx, stroke, w, h) {
+export function drawStroke(ctx, stroke, w, h) {
   const points = stroke?.points;
   if (!points?.length) return;
 

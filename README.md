@@ -1,4 +1,6 @@
-# FaceTimeOS 🚀
+# FaceTimeOS · WebRTC meetings with Orbit AI
+
+[Open FaceTimeOS](https://main.d1cs2d8yko93xs.amplifyapp.com/) · [Orbit demo, architecture and performance notes](ORBIT.md)
 
 > **AWS Builder Hackathon Submission — "Ship it" Track**  
 > A high-performance, real-time collaborative video conferencing operating system featuring WebRTC peer-to-peer audio/video streaming, persistent collaborative workspaces (code editor, canvas, shared notes), and a resilient, cloud-native AWS backend.
@@ -7,7 +9,7 @@
 
 ## 🏗️ AWS Cloud Architecture
 
-FaceTimeOS leverages native AWS serverless and container services to provide a highly scalable, fault-tolerant, and low-latency collaborative platform. While WebRTC media streams (audio, video, and screen sharing) flow directly **peer-to-peer** between participants for maximum privacy and zero latency, meeting room lifecycle, session authorization, and presence state are coordinated through AWS infrastructure.
+Browsers exchange WebRTC media directly. CloudFront routes signaling to Node on EC2. Orbit processes a separate opt-in microphone stream on that instance. The App Runner deployment instructions below describe an alternative signaling setup and omit the local AI service.
 
 ### Architecture Overview Diagram
 
@@ -20,11 +22,13 @@ flowchart TB
 
     subgraph AWS ["Amazon Web Services (AWS)"]
         subgraph Edge ["Edge Layer"]
-            Amplify["AWS Amplify Hosting<br/>(Next.js 16 SSR & Static Edge CDN)"]
+            Amplify["AWS Amplify Hosting<br/>Next.js static export"]
         end
 
         subgraph Compute ["Compute & Signaling Layer"]
-            AppRunner["AWS App Runner / ECS<br/>(Node.js 22 WebSocket Signaling Server)<br/>Container Port :3001"]
+            AppRunner["CloudFront to EC2<br/>Node.js signaling"]
+            AppRunner --> Orbit["FastAPI · Vosk · SQLite"]
+            Orbit --> Models["Bedrock · Polly"]
         end
 
         subgraph Storage ["State & Persistence Layer"]

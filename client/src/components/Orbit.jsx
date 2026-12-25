@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import OrbitMemory from './OrbitMemory';
+import OrbitLive from './OrbitLive';
 import Developer from './Developer';
 
 export default function Orbit({ socket, host, stream, audible, roomId, peers, visible, notify, mount, dismissPanel, workspace }) {
@@ -169,7 +170,9 @@ export default function Orbit({ socket, host, stream, audible, roomId, peers, vi
           {lines.slice().reverse().map((line,i)=><p key={lines.length-i}>{line}</p>)}
         </div></div>}
       {report && <article className="whitespace-pre-wrap break-words"><b>{meeting.ended?'Meeting minutes':'Live summary'} · {report.source}</b><p>{report.text}</p></article>}
-      {chat.map((msg,i)=><article key={i} className="whitespace-pre-wrap break-words rounded-lg bg-white/5 p-2"><b>{msg.question}</b><p>{msg.text}</p><small>{msg.source}</small></article>)}
+      {active ? <OrbitLive socket={socket} board={workspace.sharedWhiteboard} listening={listening}
+        history={chat} record={msg=>setChat(old=>[...old.slice(-9),msg])}/> :
+        chat.map((msg,i)=><article key={i} className="whitespace-pre-wrap break-words"><b>{msg.question}</b><p>{msg.text}</p></article>)}
       {active && <>
         <textarea value={text} maxLength={500} onChange={e=>edit(e.target.value)} placeholder="Ask a question or add a private note" className="min-h-16 rounded-lg border border-white/20 bg-black/20 p-2"/>
         <div className="flex flex-wrap gap-2">

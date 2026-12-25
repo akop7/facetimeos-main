@@ -1,6 +1,7 @@
 """Private, bounded speech and image requests from the local meeting gateway."""
 import base64
 import json
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -36,7 +37,9 @@ def describe(image, question, rows):
         messages=[{"role":"user","content":[{"image":{"format":"jpeg","source":{"bytes":image}}},
                                             {"text":context}]}],
         inferenceConfig={"temperature":0.1,"maxTokens":450})
-    return dict(text=response["output"]["message"]["content"][0]["text"], hits=hits, source="Nova Lite")
+    answer = response["output"]["message"]["content"][0]["text"]
+    answer = re.sub(r" *\[(\d+)\]", lambda m: m[0] if m[1] in {str(i+1) for i in range(len(hits))} else "", answer)
+    return dict(text=answer, hits=hits, source="Nova Lite")
 
 
 @router.post("/live")

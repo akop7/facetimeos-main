@@ -9,6 +9,8 @@ applications:
         build:
           commands:
             - node scripts/check-signaling.mjs
+            - node --check ../server/src/orbit.js
+            - python3 -m compileall -q ../server/orbit
             - npm run build
       artifacts:
         baseDirectory: out
